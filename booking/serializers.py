@@ -2,6 +2,7 @@ import logging
 from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
+from datetime import time
 
 from .models import Room, Booking
 
@@ -29,6 +30,21 @@ class BookingSerializer(serializers.ModelSerializer):
         # 1) end_time <= start_time
         if end_time <= start_time:
             raise serializers.ValidationError("end_time must be greater than start_time")
+        # Рабочие часы: 09:00 - 18:00 (включительно по началу, не позже 18:00 по концу)
+        work_start = time(9, 0)
+        work_end = time(18, 0)
+
+        st = start_time.timetz() if hasattr(start_time, "timetz") else start_time.time()
+        et = end_time.timetz() if hasattr(end_time, "timetz") else end_time.time()
+
+        # если используешь timezone-aware datetime, удобнее сравнивать просто time()
+        st = start_time.time()
+        et = end_time.time()
+
+        if st < work_start or et > work_end:
+            raise serializers.ValidationError(
+                "Booking is allowed only during working hours 09:00–18:00"
+            )
 
         # 2) пересечения по комнате:
         # start_time < existing.end_time AND end_time > existing.start_time
